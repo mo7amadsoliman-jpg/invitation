@@ -111,6 +111,36 @@ body.started .controls{display:flex}
  *,*:before,*:after{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
  .reveal{opacity:1;transform:none}
 }
+
+/* Envelope-first opening: compact, tactile and light */
+.intro-content{padding:20px}
+.intro-content .intro-sub{margin:8px 0 18px;color:#d7d2c4}
+.envelope{position:relative;display:block;width:min(78vw,350px);aspect-ratio:320/210;margin:12px auto 24px;border:0;background:none;padding:0;perspective:1000px;filter:drop-shadow(0 18px 22px #0005);animation:envFloat 3.5s ease-in-out infinite}
+@keyframes envFloat{50%{transform:translateY(-7px)}}
+.env-back{position:absolute;inset:0;border-radius:5px;background:linear-gradient(145deg,#f4ead4,#c9b58d)}
+.env-letter{position:absolute;z-index:1;left:8%;right:8%;top:8%;height:82%;background:#f8f1e4;color:#34453b;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:5px;transition:transform 1s var(--ease)}
+.env-letter b{font:1.7rem var(--serif)}
+.env-letter small{font-size:.8rem;color:#a17c45}
+.env-front{position:absolute;inset:0;width:100%;height:100%;z-index:2}
+.env-flap{position:absolute;z-index:4;left:0;top:0;width:100%;height:58%;background:linear-gradient(150deg,#285447,#102d26);clip-path:polygon(0 0,100% 0,50% 100%);transform-origin:top center;transition:transform .85s var(--ease);backface-visibility:hidden;border-top:1px solid #d5b777}
+.env-seal{position:absolute;z-index:5;left:50%;top:55%;transform:translate(-50%,-50%);width:55px;height:55px;border-radius:50%;display:grid;place-items:center;background:radial-gradient(circle at 35% 30%,#f2d99e,#b88b48 72%);color:#533d1b;border:2px solid #f4dfb2;box-shadow:0 3px 12px #0005;font:1rem var(--serif);transition:opacity .35s,transform .5s}
+.envelope.open{animation:none}
+.envelope.open .env-flap{transform:rotateX(180deg)}
+.envelope.open .env-seal{opacity:0;transform:translate(-50%,-50%) scale(.35) rotate(35deg)}
+.envelope.zoom{transform:scale(13);transition:transform 2s cubic-bezier(.7,0,.25,1)}
+.envelope.zoom .env-letter{transform:translateY(-38%)}
+.intro-content .eyebrow{margin-bottom:6px}
+.intro-content .intro-line{margin:8px auto}
+.intro-content .intro-title{font-size:clamp(2rem,7vw,3.5rem)}
+.intro-content .intro-title span{display:inline;margin:0 7px;font-size:1em}
+.intro-content .intro-title span:nth-child(2){font-size:.65em;color:var(--gold)}
+/* Less visual weight while retaining the cinematic atmosphere */
+.light-orb{width:48vw;height:48vw;filter:blur(75px);opacity:.08}
+.intro-grain,.grain{opacity:.055}
+.particle{opacity:.35}
+.scene{padding-top:70px;padding-bottom:70px}
+.hero-art{width:min(62vw,285px)}
+
 </style>
 </head>
 <body>
@@ -123,12 +153,23 @@ body.started .controls{display:flex}
 <section id="intro" aria-label="مقدمة الدعوة">
  <div class="intro-grain"></div><div class="light-orb"></div>
  <div class="intro-content">
-  <div class="seal" id="seal">أ ♥ س</div>
-  <div class="eyebrow">A SPECIAL INVITATION</div>
+  <div class="eyebrow">لديك دعوة خاصة</div>
+  <p class="intro-sub">اضغط على الظرف لفتح الدعوة</p>
+  <button class="envelope" id="openBtn" aria-label="افتح ظرف الدعوة">
+    <span class="env-back"></span>
+    <span class="env-letter"><b id="envNames">أحمد &amp; سارة</b><small>دعوة زفاف</small></span>
+    <svg class="env-front" viewBox="0 0 320 210" aria-hidden="true">
+      <path d="M0 0L160 112L320 0V210H0Z" fill="#e9dfc9"/>
+      <path d="M0 210L126 103L160 130L194 103L320 210" fill="#d9c9a8"/>
+      <path d="M0 0L160 112L320 0M0 210L126 103M320 210L194 103" fill="none" stroke="#b58d52" stroke-width="2"/>
+      <path d="M12 12H308V198H12Z" fill="none" stroke="#b58d52" stroke-width="1"/>
+    </svg>
+    <span class="env-flap"></span>
+    <span class="env-seal" id="seal">أ ♥ س</span>
+  </button>
   <div class="intro-line"></div>
   <h1 class="intro-title"><span id="introGroom">أحمد</span><span>و</span><span id="introBride">سارة</span></h1>
   <p class="intro-sub">حكاية حب… وبداية عمر جديد</p>
-  <button class="open-btn" id="openBtn">افتح دعوتك <span aria-hidden="true">✦</span></button>
  </div>
 </section>
 
@@ -259,6 +300,7 @@ setText("dayNum", INVITE.dayNum); setText("monthYear", INVITE.monthYear);
 setText("timeText", INVITE.timeText); setText("venue", INVITE.venue);
 setText("address", INVITE.address); setText("families", INVITE.families);
 setText("seal", (INVITE.groom[0] || "أ") + " ♥ " + (INVITE.bride[0] || "س"));
+setText("envNames", INVITE.groom + " & " + INVITE.bride);
 $("mapLink").href = INVITE.mapUrl || "#";
 
 if (INVITE.coupleImage) {
@@ -269,12 +311,64 @@ if (INVITE.coupleImage) {
 }
 
 const intro = $("intro");
+const envelope = $("openBtn");
+let journeyRunning = false, journeyPausedByUser = false, journeyFrame = 0;
+let journeyLastTime = 0, resumeTimer = 0;
+const scenes = [...document.querySelectorAll(".scene")];
+const maxScroll = () => Math.max(0, document.documentElement.scrollHeight - innerHeight);
+function updateJourneyButton() {
+  $("topBtn").textContent = journeyRunning ? "Ⅱ" : "▶";
+  $("topBtn").setAttribute("aria-label", journeyRunning ? "إيقاف الحركة التلقائية" : "استكمال الحركة التلقائية");
+}
+function journeyLoop(time) {
+  if (!journeyRunning) return;
+  const dt = Math.min((time - (journeyLastTime || time)) / 1000, .05);
+  journeyLastTime = time;
+  const viewport = innerHeight;
+  let nearest = Infinity;
+  scenes.forEach(scene => {
+    const rect = scene.getBoundingClientRect();
+    nearest = Math.min(nearest, Math.abs(rect.top + rect.height / 2 - viewport / 2));
+  });
+  const pace = 26 + 55 * Math.min(1, nearest / (viewport * .45));
+  window.scrollTo(0, Math.min(maxScroll(), scrollY + pace * dt));
+  if (scrollY >= maxScroll() - 2) {
+    journeyRunning = false;
+    updateJourneyButton();
+    return;
+  }
+  journeyFrame = requestAnimationFrame(journeyLoop);
+}
+function startJourney() {
+  if (reducedMotion) return;
+  clearTimeout(resumeTimer);
+  journeyRunning = true;
+  journeyLastTime = 0;
+  updateJourneyButton();
+  cancelAnimationFrame(journeyFrame);
+  journeyFrame = requestAnimationFrame(journeyLoop);
+}
+function pauseJourney(manual = false) {
+  journeyRunning = false;
+  if (manual) journeyPausedByUser = true;
+  cancelAnimationFrame(journeyFrame);
+  updateJourneyButton();
+}
+$("topBtn").addEventListener("click", () => {
+  if (journeyRunning) pauseJourney(true);
+  else { journeyPausedByUser = false; startJourney(); }
+});
 $("openBtn").addEventListener("click", () => {
-  document.body.classList.add("started");
-  intro.classList.add("hide");
-  setTimeout(() => intro.remove(), 1400);
+  if (envelope.classList.contains("open")) return;
+  envelope.classList.add("open");
   startAmbience();
-  window.scrollTo({top:0,behavior:"instant"});
+  setTimeout(() => envelope.classList.add("zoom"), 850);
+  setTimeout(() => {
+    document.body.classList.add("started");
+    intro.classList.add("hide");
+    setTimeout(() => intro.remove(), 1300);
+    if (!reducedMotion) setTimeout(startJourney, 1600);
+  }, 2200);
 });
 
 const observer = new IntersectionObserver(entries => {
@@ -284,12 +378,29 @@ const observer = new IntersectionObserver(entries => {
 }, {threshold:0.16});
 document.querySelectorAll(".reveal").forEach(el => observer.observe(el));
 
+
+/* Pause the automatic journey briefly when the guest interacts, then continue. */
+function pauseForInteraction(event) {
+  if (!document.body.classList.contains("started")) return;
+  if (event && event.target && event.target.closest("button,a,input,textarea")) return;
+  pauseJourney(false);
+  clearTimeout(resumeTimer);
+  if (!journeyPausedByUser && scrollY < maxScroll() - 3) {
+    resumeTimer = setTimeout(startJourney, 4200);
+  }
+}
+["wheel","touchstart","pointerdown","keydown"].forEach(type => {
+  addEventListener(type, pauseForInteraction, {passive:true});
+});
+document.querySelectorAll("#guestName,#wish").forEach(field => {
+  field.addEventListener("focus", () => { pauseJourney(true); clearTimeout(resumeTimer); });
+});
+
 function updateProgress() {
   const max = document.documentElement.scrollHeight - innerHeight;
   $("progress").style.width = (max > 0 ? scrollY / max * 100 : 0) + "%";
 }
 addEventListener("scroll", updateProgress, {passive:true});
-$("topBtn").addEventListener("click", () => window.scrollTo({top:0,behavior:"smooth"}));
 $("replay").addEventListener("click", () => window.scrollTo({top:0,behavior:"smooth"}));
 
 function updateCountdown() {
@@ -322,7 +433,7 @@ function startParticles() {
     p.style.animationDuration = (7 + Math.random()*7) + "s";
     document.body.appendChild(p);
     setTimeout(() => p.remove(), 15000);
-  }, 850);
+  }, 1500);
 }
 $("openBtn").addEventListener("click", startParticles);
 
