@@ -3,9 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>دعوة زفاف محمد ودعاء</title>
+<title>دعوة زفاف أحمد وسارة</title>
 <meta name="claude:search" content="دعوة زفاف تفاعلية بالعربية: ظرف فاخر بزخارف ذهبية وزهور يفتح ثم تقترب الكاميرا إلى داخله، وتبدأ رحلة تلقائية للأعلى تعرض عروسًا وعريسًا بتصميم كارتوني وأسماءهما وموعد الزفاف والمكان مع موسيقى هادئة. شبيهة ببطاقات الدعوة الرقمية التي تُرسل عبر واتساب.">
-<meta property="og:title" content="دعوة زفاف محمد ودعاء">
+<meta property="og:title" content="دعوة زفاف أحمد وسارة">
 <meta property="og:description" content="يسعدنا حضوركم، افتحوا الظرف لتروا التفاصيل">
 <link href="https://fonts.googleapis.com/css2?family=Amiri:wght@400;700&family=Aref+Ruqaa:wght@400;700&display=swap" rel="stylesheet">
 <style>
@@ -57,6 +57,9 @@ main{position:relative;z-index:2}
 .hrt{transform-box:fill-box;transform-origin:center;animation:beat 1.4s ease-in-out infinite}
 @keyframes beat{50%{transform:scale(1.25)}}
 .names{font-family:'Aref Ruqaa',serif;font-weight:700;line-height:1.25;font-size:clamp(3rem,15vw,5rem)}
+.photo{width:min(70vw,280px);aspect-ratio:4/5;object-fit:cover;border:3px solid var(--gold);padding:6px;background:var(--paper);border-radius:999px 999px 18px 18px;box-shadow:0 14px 30px rgba(0,0,0,.18)}
+.photo.plain{aspect-ratio:auto;height:auto;object-fit:contain;border:0;padding:0;background:none;border-radius:0;box-shadow:none}
+.photo[hidden]{display:none}
 .names small{display:block;font-size:.4em;color:var(--gold);font-weight:400;margin:2px 0}
 .sub{font-size:1.3rem;color:var(--muted)}
 .date{font-family:'Aref Ruqaa',serif;font-size:2rem}
@@ -160,6 +163,7 @@ body.opened .ctl{display:block}
 
   <section class="scene">
     <svg class="couple" style="--i:0" viewBox="0 0 240 260" role="img" aria-label="عروسان"><use href="#couple" width="240" height="260"/></svg>
+    <img class="photo" id="photo" style="--i:0" alt="العروسان" hidden>
     <h1 class="names" style="--i:1"><span id="groom"></span><small>و</small><span id="bride"></span></h1>
     <p class="sub" style="--i:2" id="tagline"></p>
   </section>
@@ -203,7 +207,7 @@ body.opened .ctl{display:block}
 <script>
 /* ===== عدّل البيانات هنا فقط ===== */
 const INVITE = {
-  groom: "محمد", bride: "دعاء",
+  groom: "أحمد", bride: "سارة",
   tagline: "نبدأ حكايتنا معًا",
   dateISO: "2027-02-12T19:00:00",
   dayName: "الجمعة", dayNum: "١٢", monthYear: "فبراير ٢٠٢٧",
@@ -211,8 +215,10 @@ const INVITE = {
   venue: "قاعة الأحلام",
   address: "شارع التسعين، التجمع الخامس، القاهرة",
   mapUrl: "https://maps.google.com/?q=Cairo",
-  families: "عائلة محمد وعائلة دعاء",
-  whatsapp: "201007505421" /* رقم واتساب العروسين بكود الدولة، من غير + ومن غير الصفر الأول. مثال: 201012345678 */
+  families: "عائلة أحمد وعائلة سارة",
+  couple: "couple.png", /* اسم ملف صورتكم بعد رفعه، مثل "couple.jpg". اتركه فارغًا لاستخدام الرسمة الكارتونية */
+  coupleFrame: true, /* true = إطار ذهبي مقوّس (للصور العادية) | false = بدون إطار (لصورة PNG شفافة) */
+  whatsapp: "201000000000" /* رقم واتساب العروسين بكود الدولة، من غير + ومن غير الصفر الأول. مثال: 201012345678 */
 };
 /* ================================= */
 const $=id=>document.getElementById(id), I=INVITE;
@@ -221,6 +227,12 @@ $('groom').textContent=I.groom;$('bride').textContent=I.bride;$('tagline').textC
 $('dayName').textContent=I.dayName;$('dayNum').textContent=I.dayNum;$('monthYear').textContent=I.monthYear;
 $('timeText').textContent=I.timeText;$('venue').textContent=I.venue;$('addr').textContent=I.address;
 $('map').href=I.mapUrl;$('fam').textContent=I.families;
+if(I.couple){
+  const p=$('photo'),art=document.querySelector('svg.couple');
+  p.onerror=()=>{p.hidden=true;art.style.display=''};
+  if(!I.coupleFrame)p.classList.add('plain');
+  p.src=I.couple;p.hidden=false;art.style.display='none';
+}
 
 function tick(){
   const d=new Date(I.dateISO)-new Date(),el=$('count');
