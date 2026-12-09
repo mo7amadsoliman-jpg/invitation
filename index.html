@@ -16,8 +16,8 @@
   --ease:cubic-bezier(.2,.75,.2,1);
 }
 *{box-sizing:border-box}
-html{scroll-behavior:smooth;scroll-snap-type:y proximity}
-body{margin:0;background:var(--night);color:var(--cream);font-family:var(--sans);overflow-x:hidden}
+html{scroll-behavior:auto}
+body{margin:0;background:var(--night);color:var(--cream);font-family:var(--sans);overflow:hidden}
 button,a,input,textarea{font:inherit}
 button{cursor:pointer}
 ::selection{background:var(--gold);color:var(--night)}
@@ -41,8 +41,18 @@ button{cursor:pointer}
 .open-btn:after{content:"";position:absolute;inset:-7px;border:1px solid #d7bd8a66;border-radius:999px;animation:ring 2.5s infinite}
 @keyframes ring{to{transform:scale(1.15);opacity:0}}
 .seal{width:86px;height:86px;margin:0 auto 25px;border:1px solid #d9bd86;border-radius:50%;display:grid;place-items:center;color:var(--gold2);font:1.8rem var(--serif);box-shadow:inset 0 0 0 5px #c9a66b18,0 0 50px #d0b27622;transform:rotate(-12deg)}
-main{opacity:0;transition:opacity 1.5s ease}
-body.started main{opacity:1}
+main{position:fixed;inset:0;overflow:hidden;opacity:0;visibility:hidden;transition:opacity 1.5s ease,visibility 1.5s;perspective:1100px;background:var(--night)}
+body.started main{opacity:1;visibility:visible}
+.camera-world{position:absolute;left:0;top:0;width:320vw;height:540vh;transform-origin:0 0;will-change:transform;}
+.scene{position:absolute;width:100vw;height:100svh;min-height:100svh;padding:70px 22px;display:grid;place-items:center;overflow:hidden;}
+.scene:nth-of-type(1){left:28vw;top:12vh}
+.scene:nth-of-type(2){left:142vw;top:76vh}
+.scene:nth-of-type(3){left:218vw;top:157vh}
+.scene:nth-of-type(4){left:78vw;top:240vh}
+.scene:nth-of-type(5){left:208vw;top:325vh}
+.scene:nth-of-type(6){left:35vw;top:410vh}
+.scene:nth-of-type(7){left:155vw;top:485vh}
+.scene .scroll-hint{display:none}
 .scene{position:relative;min-height:100svh;display:grid;place-items:center;padding:90px 22px;overflow:hidden;scroll-snap-align:start}
 .scene.dark{background:radial-gradient(ellipse at 50% 40%,#1d3b32,#0b1715 72%)}
 .scene.light{background:var(--cream);color:var(--ink)}
@@ -141,13 +151,27 @@ body.started .controls{display:flex}
 .scene{padding-top:70px;padding-bottom:70px}
 .hero-art{width:min(62vw,285px)}
 
+
+/* Final camera-stage overrides: scattered locations in one continuous 3D world. */
+main{position:fixed;inset:0;overflow:hidden;}
+.camera-world{position:absolute;left:0;top:0;width:320vw;height:540vh;transform-origin:0 0;will-change:transform;}
+.camera-world > .scene{position:absolute;width:100vw;height:100svh;min-height:100svh;padding:70px 22px;display:grid;place-items:center;overflow:hidden;scroll-snap-align:none;}
+.camera-world > .scene:nth-of-type(1){left:28vw;top:12vh}
+.camera-world > .scene:nth-of-type(2){left:142vw;top:76vh}
+.camera-world > .scene:nth-of-type(3){left:218vw;top:157vh}
+.camera-world > .scene:nth-of-type(4){left:78vw;top:240vh}
+.camera-world > .scene:nth-of-type(5){left:208vw;top:325vh}
+.camera-world > .scene:nth-of-type(6){left:35vw;top:410vh}
+.camera-world > .scene:nth-of-type(7){left:155vw;top:485vh}
+.camera-world .scroll-hint{display:none}
+
 </style>
 </head>
 <body>
 <div class="progress" id="progress"></div>
 <div class="controls">
  <button class="control" id="musicBtn" aria-label="تشغيل الموسيقى">♫</button>
- <button class="control" id="topBtn" aria-label="العودة للبداية">↑</button>
+ <button class="control" id="topBtn" aria-label="إيقاف حركة الكاميرا">Ⅱ</button>
 </div>
 
 <section id="intro" aria-label="مقدمة الدعوة">
@@ -174,6 +198,7 @@ body.started .controls{display:flex}
 </section>
 
 <main id="main">
+ <div class="camera-world" id="cameraWorld">
  <section class="scene dark">
   <span class="corner-mark one"></span><span class="corner-mark two"></span>
   <div class="scene-inner">
@@ -182,7 +207,7 @@ body.started .controls{display:flex}
    <h2 class="heading reveal delay2">ليلة ننتظرها بكل حب</h2>
    <p class="copy reveal delay3">بقلوب يملؤها الفرح والامتنان، يسعدنا أن نشارككم أجمل لحظات العمر، وأن تكونوا جزءًا من حكايتنا.</p>
   </div>
-  <div class="scroll-hint">SCROLL TO DISCOVER</div>
+  <div class="scroll-hint">CAMERA JOURNEY</div>
  </section>
 
  <section class="scene photo-scene">
@@ -267,6 +292,7 @@ body.started .controls{display:flex}
    <button class="action reveal delay3" type="button" id="replay">↻　شاهد الدعوة من البداية</button>
   </div>
  </section>
+</div>
 </main>
 
 <script>
@@ -312,96 +338,110 @@ if (INVITE.coupleImage) {
 
 const intro = $("intro");
 const envelope = $("openBtn");
-let journeyRunning = false, journeyPausedByUser = false, journeyFrame = 0;
-let journeyLastTime = 0, resumeTimer = 0;
+const cameraWorld = $("cameraWorld");
 const scenes = [...document.querySelectorAll(".scene")];
-const maxScroll = () => Math.max(0, document.documentElement.scrollHeight - innerHeight);
+const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
+let journeyRunning = false, journeyPausedByUser = false, journeyFrame = 0, resumeTimer = 0;
+let cameraStartTime = 0, cameraElapsed = 0, cameraLastTime = 0, cameraSegment = 0;
+let cameraProgress = 0;
+const clamp = (v,a,b) => Math.max(a,Math.min(b,v));
+const easeInOut = t => t < .5 ? 4*t*t*t : 1-Math.pow(-2*t+2,3)/2;
+// Each waypoint is a camera composition: world-space focus, lens scale and a slight roll.
+const cameraStops = [
+  {x:78,y:62,zoom:1.12,roll:0,hold:900},
+  {x:192,y:126,zoom:1.34,roll:-1.2,hold:600},
+  {x:268,y:207,zoom:1.55,roll:1.1,hold:900},
+  {x:128,y:290,zoom:1.22,roll:-1.5,hold:650},
+  {x:258,y:375,zoom:1.42,roll:1.4,hold:800},
+  {x:85,y:460,zoom:1.18,roll:-.8,hold:650},
+  {x:205,y:535,zoom:1.12,roll:0,hold:1200}
+];
+const cameraPath = cameraStops.map((p,i) => ({...p, travel:i===0?0:5200 + (i%2)*850}));
+const totalCameraTime = cameraPath.reduce((sum,p)=>sum+p.travel+p.hold,0);
+function renderCamera(progress) {
+  const vw = innerWidth, vh = innerHeight;
+  let elapsed = clamp(progress,0,1) * totalCameraTime;
+  let from = cameraPath[0], to = cameraPath[0], local = 0, segmentIndex = 0;
+  for (let i=1;i<cameraPath.length;i++) {
+    const duration = cameraPath[i].travel + cameraPath[i-1].hold;
+    if (elapsed <= duration) { from=cameraPath[i-1]; to=cameraPath[i]; local=clamp((elapsed-cameraPath[i-1].hold)/Math.max(1,cameraPath[i].travel),0,1); segmentIndex=i-1; break; }
+    elapsed -= duration;
+    if (i===cameraPath.length-1) { from=to=cameraPath[i]; local=0; segmentIndex=i; }
+  }
+  const t=easeInOut(local);
+  const x=from.x+(to.x-from.x)*t, y=from.y+(to.y-from.y)*t;
+  const zoom=from.zoom+(to.zoom-from.zoom)*t;
+  const roll=from.roll+(to.roll-from.roll)*t;
+  const px=x*vw/100, py=y*vh/100;
+  const tx=vw/2-px*zoom, ty=vh/2-py*zoom;
+  cameraWorld.style.transform=`translate3d(${tx}px,${ty}px,0) scale(${zoom}) rotate(${roll}deg)`;
+  const sceneIndex = Math.min(cameraStops.length-1, Math.max(0,segmentIndex));
+  scenes.forEach((scene,i)=>{
+    const active = i===sceneIndex || i===sceneIndex+1 && local>.72;
+    scene.querySelectorAll('.reveal').forEach(el=>{ if(active) el.classList.add('visible'); });
+  });
+  cameraProgress=progress;
+  $("progress").style.width=(progress*100)+"%";
+}
 function updateJourneyButton() {
   $("topBtn").textContent = journeyRunning ? "Ⅱ" : "▶";
-  $("topBtn").setAttribute("aria-label", journeyRunning ? "إيقاف الحركة التلقائية" : "استكمال الحركة التلقائية");
+  $("topBtn").setAttribute("aria-label", journeyRunning ? "إيقاف حركة الكاميرا" : "استكمال حركة الكاميرا");
 }
 function journeyLoop(time) {
   if (!journeyRunning) return;
-  const dt = Math.min((time - (journeyLastTime || time)) / 1000, .05);
-  journeyLastTime = time;
-  const viewport = innerHeight;
-  let nearest = Infinity;
-  scenes.forEach(scene => {
-    const rect = scene.getBoundingClientRect();
-    nearest = Math.min(nearest, Math.abs(rect.top + rect.height / 2 - viewport / 2));
-  });
-  const pace = 26 + 55 * Math.min(1, nearest / (viewport * .45));
-  window.scrollTo(0, Math.min(maxScroll(), scrollY + pace * dt));
-  if (scrollY >= maxScroll() - 2) {
-    journeyRunning = false;
-    updateJourneyButton();
-    return;
-  }
-  journeyFrame = requestAnimationFrame(journeyLoop);
+  if (!cameraLastTime) cameraLastTime=time;
+  const dt=Math.min((time-cameraLastTime)/1000,.05);
+  cameraLastTime=time;
+  cameraElapsed+=dt*1000;
+  const p=clamp(cameraElapsed/totalCameraTime,0,1);
+  renderCamera(p);
+  if(p>=1){ journeyRunning=false; updateJourneyButton(); return; }
+  journeyFrame=requestAnimationFrame(journeyLoop);
 }
 function startJourney() {
-  if (reducedMotion) return;
+  if(reducedMotion) { renderCamera(1); return; }
   clearTimeout(resumeTimer);
-  journeyRunning = true;
-  journeyLastTime = 0;
-  updateJourneyButton();
-  cancelAnimationFrame(journeyFrame);
-  journeyFrame = requestAnimationFrame(journeyLoop);
+  journeyRunning=true; cameraLastTime=0;
+  updateJourneyButton(); cancelAnimationFrame(journeyFrame);
+  journeyFrame=requestAnimationFrame(journeyLoop);
 }
-function pauseJourney(manual = false) {
-  journeyRunning = false;
-  if (manual) journeyPausedByUser = true;
-  cancelAnimationFrame(journeyFrame);
-  updateJourneyButton();
+function pauseJourney(manual=false) {
+  journeyRunning=false;
+  if(manual) journeyPausedByUser=true;
+  cancelAnimationFrame(journeyFrame); updateJourneyButton();
 }
-$("topBtn").addEventListener("click", () => {
-  if (journeyRunning) pauseJourney(true);
-  else { journeyPausedByUser = false; startJourney(); }
+function replayJourney() {
+  cameraElapsed=0; cameraLastTime=0; journeyPausedByUser=false;
+  renderCamera(0); startJourney();
+}
+$("topBtn").addEventListener("click",()=>{
+  if(journeyRunning) pauseJourney(true);
+  else { journeyPausedByUser=false; startJourney(); }
 });
-$("openBtn").addEventListener("click", () => {
-  if (envelope.classList.contains("open")) return;
-  envelope.classList.add("open");
-  startAmbience();
-  setTimeout(() => envelope.classList.add("zoom"), 850);
-  setTimeout(() => {
-    document.body.classList.add("started");
-    intro.classList.add("hide");
-    setTimeout(() => intro.remove(), 1300);
-    if (!reducedMotion) setTimeout(startJourney, 1600);
-  }, 2200);
+$("openBtn").addEventListener("click",()=>{
+  if(envelope.classList.contains("open")) return;
+  envelope.classList.add("open"); startAmbience();
+  setTimeout(()=>envelope.classList.add("zoom"),850);
+  setTimeout(()=>{
+    document.body.classList.add("started"); intro.classList.add("hide");
+    setTimeout(()=>intro.remove(),1300);
+    renderCamera(0);
+    if(!reducedMotion) setTimeout(startJourney,900);
+  },2200);
 });
-
-const observer = new IntersectionObserver(entries => {
-  entries.forEach(entry => {
-    if (entry.isIntersecting) entry.target.classList.add("visible");
-  });
-}, {threshold:0.16});
-document.querySelectorAll(".reveal").forEach(el => observer.observe(el));
 
 
 /* Pause the automatic journey briefly when the guest interacts, then continue. */
 function pauseForInteraction(event) {
-  if (!document.body.classList.contains("started")) return;
-  if (event && event.target && event.target.closest("button,a,input,textarea")) return;
-  pauseJourney(false);
-  clearTimeout(resumeTimer);
-  if (!journeyPausedByUser && scrollY < maxScroll() - 3) {
-    resumeTimer = setTimeout(startJourney, 4200);
-  }
+  if(!document.body.classList.contains("started")) return;
+  if(event && event.target && event.target.closest("button,a,input,textarea")) return;
+  pauseJourney(false); clearTimeout(resumeTimer);
+  if(!journeyPausedByUser && cameraProgress<1) resumeTimer=setTimeout(startJourney,4200);
 }
-["wheel","touchstart","pointerdown","keydown"].forEach(type => {
-  addEventListener(type, pauseForInteraction, {passive:true});
-});
-document.querySelectorAll("#guestName,#wish").forEach(field => {
-  field.addEventListener("focus", () => { pauseJourney(true); clearTimeout(resumeTimer); });
-});
-
-function updateProgress() {
-  const max = document.documentElement.scrollHeight - innerHeight;
-  $("progress").style.width = (max > 0 ? scrollY / max * 100 : 0) + "%";
-}
-addEventListener("scroll", updateProgress, {passive:true});
-$("replay").addEventListener("click", () => window.scrollTo({top:0,behavior:"smooth"}));
+["wheel","touchstart","pointerdown","keydown"].forEach(type=>addEventListener(type,pauseForInteraction,{passive:true}));
+document.querySelectorAll("#guestName,#wish").forEach(field=>field.addEventListener("focus",()=>{pauseJourney(true);clearTimeout(resumeTimer);}));
+$("replay").addEventListener("click",replayJourney);
+addEventListener("resize",()=>renderCamera(cameraProgress));
 
 function updateCountdown() {
   const target = new Date(INVITE.dateISO).getTime();
@@ -419,7 +459,6 @@ function updateCountdown() {
 updateCountdown(); setInterval(updateCountdown, 1000);
 
 /* لمسات ذهبية متساقطة — مع مراعاة تقليل الحركة */
-const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
 let particleTimer;
 function startParticles() {
   if (reducedMotion || particleTimer) return;
@@ -437,44 +476,61 @@ function startParticles() {
 }
 $("openBtn").addEventListener("click", startParticles);
 
-/* موسيقى خلفية ناعمة مولّدة محليًا — تبدأ بعد تفاعل المستخدم */
-let audioCtx, masterGain, musicOn = false, musicTimer, musicStep = 0;
+/* موسيقى خلفية سينمائية مولّدة محليًا — يتم فك حظر الصوت من ضغطة فتح الظرف */
+let audioCtx, masterGain, musicOn = false, musicStarting = false, musicTimer, musicStep = 0;
 const chords = [[220,261.63,329.63],[174.61,220,261.63],[196,246.94,293.66],[164.81,196,246.94]];
 function playNote(freq, time, duration, volume, type) {
   const osc = audioCtx.createOscillator();
   const gain = audioCtx.createGain();
-  osc.type = type; osc.frequency.value = freq;
+  osc.type = type; osc.frequency.setValueAtTime(freq,time);
   gain.gain.setValueAtTime(0.0001,time);
-  gain.gain.exponentialRampToValueAtTime(volume,time+.08);
-  gain.gain.exponentialRampToValueAtTime(.0001,time+duration);
+  gain.gain.exponentialRampToValueAtTime(volume,time+.12);
+  gain.gain.setTargetAtTime(0.0001,time+duration*.72,Math.max(.08,duration*.12));
   osc.connect(gain); gain.connect(masterGain);
-  osc.start(time); osc.stop(time+duration+.05);
+  osc.start(time); osc.stop(time+duration+.12);
 }
-function startAmbience() {
+async function startAmbience() {
+  if (musicOn || musicStarting) return;
+  musicStarting = true;
   try {
     if (!audioCtx) {
-      audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-      masterGain = audioCtx.createGain(); masterGain.gain.value = .18;
-      const filter = audioCtx.createBiquadFilter(); filter.type = "lowpass"; filter.frequency.value = 1500;
+      const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+      if (!AudioContextClass) throw new Error("Web Audio is not supported");
+      audioCtx = new AudioContextClass();
+      masterGain = audioCtx.createGain();
+      masterGain.gain.setValueAtTime(.42,audioCtx.currentTime);
+      const filter = audioCtx.createBiquadFilter();
+      filter.type = "lowpass"; filter.frequency.value = 2200; filter.Q.value = .35;
       masterGain.connect(filter); filter.connect(audioCtx.destination);
     }
-    audioCtx.resume(); musicOn = true; $("musicBtn").textContent = "♫";
-    let next = audioCtx.currentTime + .1;
+    // Call resume directly from the user's click, then wait until the browser unlocks audio.
+    await audioCtx.resume();
+    if (audioCtx.state !== "running") throw new Error("Audio context did not start");
+    musicOn = true; $("musicBtn").textContent = "♫";
+    $("musicBtn").setAttribute("aria-label","إيقاف الموسيقى");
+    let next = audioCtx.currentTime + .08;
     clearInterval(musicTimer);
     musicTimer = setInterval(() => {
-      while (next < audioCtx.currentTime + .7) {
+      if (!musicOn || audioCtx.state !== "running") return;
+      while (next < audioCtx.currentTime + .8) {
         const chord = chords[Math.floor(musicStep / 8) % chords.length];
-        if (musicStep % 8 === 0) chord.forEach(f => playNote(f/2,next,3.2,.025,"sine"));
-        playNote(chord[[0,1,2,1,2,1,0,1][musicStep%8]],next,1.5,.035,"triangle");
+        if (musicStep % 8 === 0) chord.forEach(f => playNote(f/2,next,3.4,.045,"sine"));
+        playNote(chord[[0,1,2,1,2,1,0,1][musicStep%8]],next,1.65,.075,"triangle");
         next += .55; musicStep++;
       }
-    },180);
-  } catch (err) { $("musicBtn").textContent = "♪"; }
+    },120);
+  } catch (err) {
+    musicOn = false;
+    $("musicBtn").textContent = "♪";
+    $("musicBtn").setAttribute("aria-label","تشغيل الموسيقى");
+    console.warn("تعذر تشغيل موسيقى الدعوة:",err);
+  } finally { musicStarting = false; }
 }
 function stopAmbience() {
   musicOn = false; clearInterval(musicTimer);
-  if (audioCtx) audioCtx.suspend();
+  if (audioCtx && audioCtx.state === "running") audioCtx.suspend();
   $("musicBtn").textContent = "♪";
+  $("musicBtn").setAttribute("aria-label","تشغيل الموسيقى");
 }
 $("musicBtn").addEventListener("click", () => musicOn ? stopAmbience() : startAmbience());
 
