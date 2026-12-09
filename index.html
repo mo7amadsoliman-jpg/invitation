@@ -70,6 +70,15 @@ main{position:relative;z-index:2}
 .addr{font-size:1.25rem;color:var(--muted);max-width:20em;line-height:1.9}
 .btn{display:inline-block;padding:12px 28px;border-radius:999px;background:linear-gradient(135deg,#f6e2a4,#c99a45);color:#3a2a08;text-decoration:none;font-weight:700;font-size:1.2rem;font-family:inherit;border:0;cursor:pointer}
 .btn:focus-visible,.env:focus-visible,.ctl:focus-visible{outline:3px solid var(--gold);outline-offset:4px}
+.form{width:min(100%,360px);display:flex;flex-direction:column;gap:12px;text-align:right}
+.form input,.form textarea{width:100%;padding:12px 14px;border:1px solid var(--gold);border-radius:12px;background:transparent;color:var(--ink);font:inherit;font-size:1.15rem}
+.form textarea{resize:none}
+.form input:focus-visible,.form textarea:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+.row{display:flex;gap:10px;align-items:center;justify-content:center}
+.chip{flex:1;padding:11px 8px;border:1px solid var(--gold);border-radius:12px;background:transparent;color:var(--ink);font:inherit;font-size:1.05rem;cursor:pointer}
+.chip[aria-pressed="true"]{background:linear-gradient(135deg,#f6e2a4,#c99a45);color:#3a2a08;border-color:transparent;font-weight:700}
+.step{width:38px;height:38px;border-radius:50%;border:1px solid var(--gold);background:transparent;color:var(--gold);font-size:1.3rem;cursor:pointer}
+.ghost{background:none;border:1px solid var(--gold);color:var(--gold)}
 .corner{position:fixed;z-index:3;width:min(36vw,160px);pointer-events:none;opacity:0;transition:opacity 1.5s}
 .corner.bl{left:0;bottom:env(safe-area-inset-bottom,0px)}
 .corner.tr{right:0;top:env(safe-area-inset-top,0px);transform:rotate(180deg)}
@@ -174,7 +183,20 @@ body.opened .ctl{display:block}
     <svg width="120" viewBox="0 0 80 60" style="--i:0" aria-hidden="true"><use href="#clu" width="80" height="60"/></svg>
     <p class="lead" style="--i:1">حضوركم يكمل فرحتنا<br>وبانتظاركم بكل حب</p>
     <p class="sub" style="--i:2" id="fam"></p>
-    <button class="btn" style="--i:3" id="replay">شاهد الدعوة مرة أخرى</button>
+    </section>
+
+  <section class="scene" id="rsvp">
+    <p class="date" style="--i:0">هل تشاركنا فرحتنا؟</p>
+    <p class="sub" style="--i:1">أخبرنا بحضورك، واترك لنا كلمة بمناسبة زواجنا السعيد</p>
+    <div class="form" style="--i:2">
+      <input id="gname" type="text" placeholder="اسمك" autocomplete="name" aria-label="اسمك">
+      <div class="row"><button type="button" class="chip" data-v="yes" aria-pressed="false">سأحضر بإذن الله</button><button type="button" class="chip" data-v="no" aria-pressed="false">أعتذر عن الحضور</button></div>
+      <div class="row" id="guestsRow" style="display:none"><span>عدد الحضور</span><button type="button" class="step" id="minus" aria-label="أقل">−</button><strong id="gn">١</strong><button type="button" class="step" id="plus" aria-label="أكثر">+</button></div>
+      <textarea id="wish" rows="3" placeholder="اكتب كلمة بمناسبة زواجنا السعيد (اختياري)" aria-label="كلمتك"></textarea>
+      <button type="button" class="btn" id="send">أرسل عبر واتساب</button>
+      <p class="sub" id="rsvpMsg" role="status" style="min-height:1.5em;text-align:center"></p>
+    </div>
+    <button class="btn ghost" style="--i:3" id="replay">شاهد الدعوة مرة أخرى</button>
   </section>
 </main>
 
@@ -189,7 +211,8 @@ const INVITE = {
   venue: "قاعة الأحلام",
   address: "شارع التسعين، التجمع الخامس، القاهرة",
   mapUrl: "https://maps.google.com/?q=Cairo",
-  families: "عائلة محمد وعائلة دعاء"
+  families: "عائلة محمد وعائلة دعاء",
+  whatsapp: "201007505421" /* رقم واتساب العروسين بكود الدولة، من غير + ومن غير الصفر الأول. مثال: 201012345678 */
 };
 /* ================================= */
 const $=id=>document.getElementById(id), I=INVITE;
@@ -265,12 +288,32 @@ function frame(t){
 }
 function resume(){y=scrollY;auto=true;ui()}
 ['touchstart','wheel','mousedown','keydown'].forEach(ev=>addEventListener(ev,e=>{
-  if(!began||(e.target.closest&&e.target.closest('button,a')))return;
+  if(!began||(e.target.closest&&e.target.closest('button,a,input,textarea')))return;
   auto=false;ui();clearTimeout(idle);
   if(!held)idle=setTimeout(()=>{if(scrollY<maxY()-4)resume()},5000);
 },{passive:true}));
 $('pause').onclick=()=>{clearTimeout(idle);if(auto){held=true;auto=false;ui()}else{held=false;resume()}};
 $('replay').onclick=()=>{auto=false;ui();scrollTo({top:0,behavior:'smooth'});setTimeout(()=>{held=false;resume()},1800)};
+
+/* تأكيد الحضور وكلمة التهنئة عبر واتساب */
+addEventListener('focusin',e=>{if(e.target.matches&&e.target.matches('input,textarea')){clearTimeout(idle);auto=false;held=true;ui()}});
+let going=null,guests=1;
+const chips=[...document.querySelectorAll('.chip')],ar=n=>n.toLocaleString('ar-EG');
+chips.forEach(c=>c.onclick=()=>{going=c.dataset.v==='yes';chips.forEach(x=>x.setAttribute('aria-pressed',x===c));$('guestsRow').style.display=going?'flex':'none';$('rsvpMsg').textContent=''});
+$('minus').onclick=()=>{guests=Math.max(1,guests-1);$('gn').textContent=ar(guests)};
+$('plus').onclick=()=>{guests=Math.min(10,guests+1);$('gn').textContent=ar(guests)};
+$('send').onclick=()=>{
+  const name=$('gname').value.trim(),wish=$('wish').value.trim(),m=$('rsvpMsg');
+  if(!name){m.textContent='من فضلك اكتب اسمك';$('gname').focus();return}
+  if(going===null){m.textContent='اختر: سأحضر أو أعتذر عن الحضور';return}
+  if(!I.whatsapp||I.whatsapp==='201000000000'){m.textContent='لم يتم ضبط رقم واتساب العروسين بعد';return}
+  let t='السلام عليكم 🌸\nأنا '+name+'، ';
+  t+=going?'يسعدني تأكيد حضوري لحفل زفاف '+I.groom+' و'+I.bride+' بإذن الله.\nعدد الحضور: '+ar(guests):'أعتذر مع الأسف عن عدم تمكني من حضور حفل زفاف '+I.groom+' و'+I.bride+'، وأتمنى لكما حياة سعيدة.';
+  if(wish)t+='\n\nكلمتي لكم: '+wish;
+  const u='https://wa.me/'+I.whatsapp+'?text='+encodeURIComponent(t);
+  m.textContent='جاري فتح واتساب، شكرًا لك 💛';
+  window.open(u,'_blank')||(location.href=u);
+};
 
 function begin(){
   began=true;document.body.classList.remove('locked');document.body.classList.add('opened');
