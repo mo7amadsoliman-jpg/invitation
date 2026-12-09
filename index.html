@@ -152,17 +152,16 @@ body.started .controls{display:flex}
 .hero-art{width:min(62vw,285px)}
 
 
-/* Final camera-stage overrides: scattered locations in one continuous 3D world. */
+/* Camera world: six deliberate scenes arranged on a compact, winding path. */
 main{position:fixed;inset:0;overflow:hidden;}
-.camera-world{position:absolute;left:0;top:0;width:320vw;height:540vh;transform-origin:0 0;will-change:transform;}
+.camera-world{position:absolute;left:0;top:0;width:300vw;height:425vh;transform-origin:0 0;will-change:transform;}
 .camera-world > .scene{position:absolute;width:100vw;height:100svh;min-height:100svh;padding:70px 22px;display:grid;place-items:center;overflow:hidden;scroll-snap-align:none;}
-.camera-world > .scene:nth-of-type(1){left:28vw;top:12vh}
-.camera-world > .scene:nth-of-type(2){left:142vw;top:76vh}
-.camera-world > .scene:nth-of-type(3){left:218vw;top:157vh}
-.camera-world > .scene:nth-of-type(4){left:78vw;top:240vh}
-.camera-world > .scene:nth-of-type(5){left:208vw;top:325vh}
-.camera-world > .scene:nth-of-type(6){left:35vw;top:410vh}
-.camera-world > .scene:nth-of-type(7){left:155vw;top:485vh}
+.camera-world > .scene:nth-of-type(1){left:0;top:0}
+.camera-world > .scene:nth-of-type(2){left:100vw;top:50vh}
+.camera-world > .scene:nth-of-type(3){left:200vw;top:115vh}
+.camera-world > .scene:nth-of-type(4){left:100vw;top:185vh}
+.camera-world > .scene:nth-of-type(5){left:0;top:255vh}
+.camera-world > .scene:nth-of-type(6){left:100vw;top:325vh}
 .camera-world .scroll-hint{display:none}
 
 </style>
@@ -342,77 +341,93 @@ const cameraWorld = $("cameraWorld");
 const scenes = [...document.querySelectorAll(".scene")];
 const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
 let journeyRunning = false, journeyPausedByUser = false, journeyFrame = 0, resumeTimer = 0;
-let cameraStartTime = 0, cameraElapsed = 0, cameraLastTime = 0, cameraSegment = 0;
-let cameraProgress = 0;
+let cameraElapsed = 0, cameraLastTime = 0, cameraProgress = 0;
 const clamp = (v,a,b) => Math.max(a,Math.min(b,v));
 const easeInOut = t => t < .5 ? 4*t*t*t : 1-Math.pow(-2*t+2,3)/2;
-// Each waypoint is a camera composition: world-space focus, lens scale and a slight roll.
+const smoothPath = (p0,p1,p2,p3,t) => .5*((2*p1)+(-p0+p2)*t+(2*p0-5*p1+4*p2-p3)*t*t+(-p0+3*p1-3*p2+p3)*t*t*t);
+
+/* Each stop is a composed shot, not an arbitrary camera coordinate.
+   The camera settles, makes a small detail push-in, then travels on a curved route. */
 const cameraStops = [
-  {x:78,y:62,zoom:1.12,roll:0,hold:900},
-  {x:192,y:126,zoom:1.34,roll:-1.2,hold:600},
-  {x:268,y:207,zoom:1.55,roll:1.1,hold:900},
-  {x:128,y:290,zoom:1.22,roll:-1.5,hold:650},
-  {x:258,y:375,zoom:1.42,roll:1.4,hold:800},
-  {x:85,y:460,zoom:1.18,roll:-.8,hold:650},
-  {x:205,y:535,zoom:1.12,roll:0,hold:1200}
+  {x:50,y:50,zoom:1.00,scene:0,hold:1250,travel:0},
+  {x:54,y:47,zoom:1.13,scene:0,hold:650,travel:1900},
+  {x:150,y:100,zoom:1.00,scene:1,hold:1150,travel:4700},
+  {x:154,y:96,zoom:1.14,scene:1,hold:650,travel:1900},
+  {x:250,y:165,zoom:1.02,scene:2,hold:1300,travel:4700},
+  {x:247,y:160,zoom:1.13,scene:2,hold:700,travel:1900},
+  {x:150,y:235,zoom:1.00,scene:3,hold:1250,travel:4700},
+  {x:146,y:231,zoom:1.12,scene:3,hold:650,travel:1900},
+  {x:50,y:305,zoom:1.00,scene:4,hold:1100,travel:4700},
+  {x:54,y:301,zoom:1.12,scene:4,hold:650,travel:1900},
+  {x:150,y:375,zoom:1.00,scene:5,hold:1700,travel:0}
 ];
-const cameraPath = cameraStops.map((p,i) => ({...p, travel:i===0?0:5200 + (i%2)*850}));
-const totalCameraTime = cameraPath.reduce((sum,p)=>sum+p.travel+p.hold,0);
+const totalCameraTime = cameraStops.reduce((sum,p)=>sum+p.hold+p.travel,0);
 function renderCamera(progress) {
-  const vw = innerWidth, vh = innerHeight;
-  let elapsed = clamp(progress,0,1) * totalCameraTime;
-  let from = cameraPath[0], to = cameraPath[0], local = 0, segmentIndex = 0;
-  for (let i=1;i<cameraPath.length;i++) {
-    const duration = cameraPath[i].travel + cameraPath[i-1].hold;
-    if (elapsed <= duration) { from=cameraPath[i-1]; to=cameraPath[i]; local=clamp((elapsed-cameraPath[i-1].hold)/Math.max(1,cameraPath[i].travel),0,1); segmentIndex=i-1; break; }
-    elapsed -= duration;
-    if (i===cameraPath.length-1) { from=to=cameraPath[i]; local=0; segmentIndex=i; }
+  const vw=innerWidth, vh=innerHeight;
+  let remaining=clamp(progress,0,1)*totalCameraTime;
+  let from=cameraStops[0], to=cameraStops[0], local=0, fromIndex=0;
+  for(let i=0;i<cameraStops.length;i++){
+    const stop=cameraStops[i];
+    if(remaining<=stop.hold){from=to=stop;local=0;fromIndex=i;break;}
+    remaining-=stop.hold;
+    if(i<cameraStops.length-1){
+      const next=cameraStops[i+1];
+      if(remaining<=next.travel){from=stop;to=next;local=clamp(remaining/Math.max(1,next.travel),0,1);fromIndex=i;break;}
+      remaining-=next.travel;
+    } else {from=to=stop;local=0;fromIndex=i;}
   }
   const t=easeInOut(local);
-  const x=from.x+(to.x-from.x)*t, y=from.y+(to.y-from.y)*t;
+  let x,y;
+  if(from===to){x=from.x;y=from.y;}
+  else {
+    const p0=cameraStops[Math.max(0,fromIndex-1)];
+    const p3=cameraStops[Math.min(cameraStops.length-1,fromIndex+2)];
+    x=smoothPath(p0.x,from.x,to.x,p3.x,t);
+    y=smoothPath(p0.y,from.y,to.y,p3.y,t);
+  }
   const zoom=from.zoom+(to.zoom-from.zoom)*t;
-  const roll=from.roll+(to.roll-from.roll)*t;
-  const px=x*vw/100, py=y*vh/100;
-  const tx=vw/2-px*zoom, ty=vh/2-py*zoom;
-  cameraWorld.style.transform=`translate3d(${tx}px,${ty}px,0) scale(${zoom}) rotate(${roll}deg)`;
-  const sceneIndex = Math.min(cameraStops.length-1, Math.max(0,segmentIndex));
+  const tx=vw/2-(x*vw/100)*zoom;
+  const ty=vh/2-(y*vh/100)*zoom;
+  cameraWorld.style.transform=`translate3d(${tx}px,${ty}px,0) scale(${zoom})`;
+
+  const activeScene=local>.72 ? to.scene : from.scene;
   scenes.forEach((scene,i)=>{
-    const active = i===sceneIndex || i===sceneIndex+1 && local>.72;
-    scene.querySelectorAll('.reveal').forEach(el=>{ if(active) el.classList.add('visible'); });
+    const active=i===activeScene || (i===activeScene+1 && local>.82);
+    scene.querySelectorAll('.reveal').forEach(el=>{if(active)el.classList.add('visible');});
   });
   cameraProgress=progress;
   $("progress").style.width=(progress*100)+"%";
 }
-function updateJourneyButton() {
-  $("topBtn").textContent = journeyRunning ? "Ⅱ" : "▶";
-  $("topBtn").setAttribute("aria-label", journeyRunning ? "إيقاف حركة الكاميرا" : "استكمال حركة الكاميرا");
+function updateJourneyButton(){
+  $("topBtn").textContent=journeyRunning?"Ⅱ":"▶";
+  $("topBtn").setAttribute("aria-label",journeyRunning?"إيقاف حركة الكاميرا":"استكمال حركة الكاميرا");
 }
-function journeyLoop(time) {
-  if (!journeyRunning) return;
-  if (!cameraLastTime) cameraLastTime=time;
+function journeyLoop(time){
+  if(!journeyRunning)return;
+  if(!cameraLastTime)cameraLastTime=time;
   const dt=Math.min((time-cameraLastTime)/1000,.05);
   cameraLastTime=time;
   cameraElapsed+=dt*1000;
   const p=clamp(cameraElapsed/totalCameraTime,0,1);
   renderCamera(p);
-  if(p>=1){ journeyRunning=false; updateJourneyButton(); return; }
+  if(p>=1){journeyRunning=false;updateJourneyButton();return;}
   journeyFrame=requestAnimationFrame(journeyLoop);
 }
-function startJourney() {
-  if(reducedMotion) { renderCamera(1); return; }
+function startJourney(){
+  if(reducedMotion){renderCamera(1);return;}
   clearTimeout(resumeTimer);
-  journeyRunning=true; cameraLastTime=0;
-  updateJourneyButton(); cancelAnimationFrame(journeyFrame);
+  journeyRunning=true;cameraLastTime=0;
+  updateJourneyButton();cancelAnimationFrame(journeyFrame);
   journeyFrame=requestAnimationFrame(journeyLoop);
 }
-function pauseJourney(manual=false) {
+function pauseJourney(manual=false){
   journeyRunning=false;
-  if(manual) journeyPausedByUser=true;
-  cancelAnimationFrame(journeyFrame); updateJourneyButton();
+  if(manual)journeyPausedByUser=true;
+  cancelAnimationFrame(journeyFrame);updateJourneyButton();
 }
-function replayJourney() {
-  cameraElapsed=0; cameraLastTime=0; journeyPausedByUser=false;
-  renderCamera(0); startJourney();
+function replayJourney(){
+  cameraElapsed=0;cameraLastTime=0;journeyPausedByUser=false;
+  renderCamera(0);startJourney();
 }
 $("topBtn").addEventListener("click",()=>{
   if(journeyRunning) pauseJourney(true);
